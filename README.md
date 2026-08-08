@@ -1,5 +1,9 @@
 # Chebyshev Q-KAN Benchmark
 
+**[▶ Interactive demo & results site](https://shnavii11.github.io/chebyshev-qkan-benchmark/)**
+
+> Does the **basis function** inside a quantum neural network matter? A parameter-matched (757 params, 4 qubits, 3 layers) study says yes: swapping SineKAN's Fourier basis for **Chebyshev polynomials** improves Higgs-boson classification by **+0.0126 AUC / +1.85% background rejection**, consistently across three setups. The site has an interactive visualizer of *why*.
+
 This is a preliminary experiment comparing Chebyshev polynomial basis functions against sinusoidal (Fourier) basis functions for Quantum Kolmogorov Arnold Networks (Q-KAN). The task is binary classification on the Higgs Boson dataset. A parameter matched classical MLP is included as a baseline.
 
 The main question I wanted to answer: does swapping SineKAN's Fourier basis for Chebyshev polynomials actually help, and if so, why?

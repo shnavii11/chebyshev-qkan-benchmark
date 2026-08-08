@@ -41,8 +41,11 @@ warnings.filterwarnings("ignore")
 matplotlib.use("Agg")
 sys.stdout = os.fdopen(sys.stdout.fileno(), "w", buffering=1)
 
-torch.manual_seed(42)
-np.random.seed(42)
+# Seed is 42 by default (identical to the published run); set QKAN_SEED to
+# vary it for multi-seed / confidence-interval runs (see run_seeds.py).
+SEED = int(os.environ.get("QKAN_SEED", "42"))
+torch.manual_seed(SEED)
+np.random.seed(SEED)
 DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -52,7 +55,7 @@ df = pd.read_csv(os.path.join(DIR, "higgs_60k.csv"), header=None)
 labels = df.iloc[:, 0].values.astype(np.float32)
 features = df.iloc[:, 1:29].values.astype(np.float32)
 
-rng = np.random.RandomState(42)
+rng = np.random.RandomState(SEED)
 sig_idx = np.where(labels == 1.0)[0]
 bkg_idx = np.where(labels == 0.0)[0]
 rng.shuffle(sig_idx)
@@ -86,7 +89,7 @@ X_test = mm.transform(X_test).astype(np.float32).clip(-0.99, 0.99)
 print(f"PCA variance explained: {pca.explained_variance_ratio_.sum():.3f}")
 print(f"Train {len(X_train)} / Val {len(X_val)} / Test {len(X_test)}")
 
-gen = torch.Generator().manual_seed(42)
+gen = torch.Generator().manual_seed(SEED)
 
 
 def make_loader(X, y, shuffle):
@@ -580,3 +583,41 @@ plt.savefig(os.path.join(DIR, "coefficient_heatmap.png"), dpi=150)
 plt.close()
 
 print("\nPlots saved to current directory.")
+
+
+# ── Export learned edge-function coefficients for the web demo ────
+# Writes docs/coefficients.json so the interactive visualiser on the
+# project site can display the *actual* input->angle maps this run
+# learned (instead of illustrative placeholders). Pure stdlib; runs
+# after all training/plots, so it cannot affect any result above.
+import json
+
+sine_weights = sine_model.qlayer.weights.detach().cpu().numpy()
+
+
+def _top_edge_coeffs(weights, k=16):
+    """Return the k highest-magnitude per-axis coefficient vectors (length-5 each)."""
+    flat = weights.reshape(-1, N_TERMS)                 # (edges*axes, 5)
+    order = np.argsort(-np.linalg.norm(flat, axis=1))   # by L2 norm, descending
+    return [[round(float(c), 4) for c in flat[i]] for i in order[:k]]
+
+
+coeff_payload = {
+    "meta": {
+        "source": "trained model (chebyshev_qkan_benchmark.py)",
+        "seed": SEED,
+        "cheb_auc": round(float(results["cheb"]["auc"]), 4),
+        "sine_auc": round(float(results["sine"]["auc"]), 4),
+        "cheb_basis": ["T0=1", "T1=x", "T2=2x^2-1", "T3=4x^3-3x", "T4=8x^4-8x^2+1"],
+        "sine_basis": ["1", "sin(pi x)", "cos(pi x)", "sin(2 pi x)", "cos(2 pi x)"],
+        "note": "Each entry is a 5-vector of learned coefficients for one edge/axis.",
+    },
+    "chebyshev": _top_edge_coeffs(cheb_weights),
+    "fourier": _top_edge_coeffs(sine_weights),
+}
+
+_docs = os.path.join(DIR, "docs")
+os.makedirs(_docs, exist_ok=True)
+with open(os.path.join(_docs, "coefficients.json"), "w") as f:
+    json.dump(coeff_payload, f, indent=2)
+print("Wrote docs/coefficients.json (learned coefficients for the web demo).")

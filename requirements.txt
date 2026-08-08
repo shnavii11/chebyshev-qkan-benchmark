@@ -1,0 +1,7 @@
+# Chebyshev Q-KAN Benchmark — pinned-ish deps (CPU is fine; ~13 min/run)
+torch>=2.1
+pennylane>=0.34
+scikit-learn>=1.3
+pandas>=2.0
+numpy>=1.24
+matplotlib>=3.7

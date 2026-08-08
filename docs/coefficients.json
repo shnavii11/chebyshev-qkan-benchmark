@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "source": "ILLUSTRATIVE placeholder — replaced with your model's real learned coefficients the next time you run chebyshev_qkan_benchmark.py",
+    "cheb_basis": ["T0=1", "T1=x", "T2=2x^2-1", "T3=4x^3-3x", "T4=8x^4-8x^2+1"],
+    "sine_basis": ["1", "sin(pi x)", "cos(pi x)", "sin(2 pi x)", "cos(2 pi x)"],
+    "note": "Each entry is a 5-vector of coefficients for one edge/axis edge function."
+  },
+  "chebyshev": [
+    [0.12, 0.82, -0.31, 0.22, -0.10],
+    [-0.05, 0.64, 0.18, -0.27, 0.09],
+    [0.20, -0.55, 0.30, 0.14, -0.18]
+  ],
+  "fourier": [
+    [0.10, 0.70, -0.20, 0.40, -0.30],
+    [-0.08, 0.35, 0.45, -0.50, 0.22]
+  ]
+}

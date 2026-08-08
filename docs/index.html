@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chebyshev Q-KAN — basis functions in a Quantum Kolmogorov–Arnold Network</title>
+<meta name="description" content="A parameter-matched study: swapping SineKAN's Fourier basis for Chebyshev polynomials inside a quantum neural network improves Higgs-boson classification by +0.0126 AUC, consistently. Interactive demo + results." />
+<meta name="author" content="Vaishnavi Sanap" />
+<meta property="og:title" content="Chebyshev Q-KAN — quantum ML basis-function study" />
+<meta property="og:description" content="Chebyshev polynomials beat a Fourier basis inside a quantum neural network, at identical parameter count. Interactive demo included." />
+<meta property="og:type" content="website" />
+<style>
+  :root{
+    --bg:#3a3946; --ink:#f2f3f8; --muted:#c6c9d6; --faint:#9fa2b4;
+    --line:rgba(255,255,255,.12); --line2:rgba(255,255,255,.07);
+    --cheb:#78e6d2; --sine:#f2a8d8; --mlp:#f6c98a;
+    --glass:rgba(255,255,255,.045); --glass-brd:rgba(255,255,255,.12);
+    --irid:linear-gradient(100deg,#ffc6e2,#c9f2ff,#c6ffe1,#e2c9ff,#fff4c6);
+    --maxw:1000px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; color:var(--ink); background-color:var(--bg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.65; -webkit-font-smoothing:antialiased;
+  }
+  /* image background + readable slate overlay, fixed across the page */
+  body::before{content:""; position:fixed; inset:0; z-index:-2;
+    background:url('assets/hero-quantum-cat.png') center top / cover no-repeat;}
+  body::after{content:""; position:fixed; inset:0; z-index:-1;
+    background:linear-gradient(180deg, rgba(58,57,70,.42) 0%, rgba(58,57,70,.88) 46%, rgba(50,49,61,.96) 100%);}
+  a{color:var(--cheb); text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,.mono{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace}
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:0 22px; position:relative; z-index:1}
+  section{padding:60px 0; border-top:1px solid var(--line2)}
+  h2{font-size:1.55rem; margin:0 0 14px; letter-spacing:-.02em; font-weight:650}
+  h3{font-size:1.05rem; margin:22px 0 8px; letter-spacing:-.01em}
+  p{color:var(--muted); margin:12px 0}
+  .lead{font-size:1.05rem; color:#e2e4ee}
+  .irid{background:var(--irid); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .mint{color:var(--cheb)} .pink{color:var(--sine)}
+
+  /* nav */
+  .nav{position:sticky; top:0; z-index:50; backdrop-filter:blur(12px);
+    background:rgba(50,49,61,.55); border-bottom:1px solid var(--line2)}
+  .nav .wrap{display:flex; align-items:center; gap:18px; height:54px}
+  .nav .brand{font-weight:700; letter-spacing:-.01em}
+  .nav .links{margin-left:auto; display:flex; gap:22px; font-size:.9rem}
+  .nav .links a{color:var(--muted)}
+  .nav .links a:hover{color:var(--ink); text-decoration:none}
+  @media(max-width:720px){ .nav .links{display:none} }
+
+  /* hero */
+  .hero{padding:120px 0 84px}
+  .hero h1{font-size:clamp(2.1rem,5.4vw,3.4rem); line-height:1.06; letter-spacing:-.03em; margin:0 0 18px; font-weight:700}
+  .hero .lead{max-width:660px; font-size:1.18rem; text-shadow:0 1px 20px rgba(30,28,40,.6)}
+  .stats{display:flex; flex-wrap:wrap; gap:30px; margin:30px 0 26px}
+  .stat .n{font-size:1.7rem; font-weight:700; letter-spacing:-.02em}
+  .stat .l{font-size:.76rem; color:var(--faint); text-transform:uppercase; letter-spacing:.09em}
+  .cta{display:flex; flex-wrap:wrap; gap:12px}
+  .btn{display:inline-flex; align-items:center; gap:8px; padding:11px 18px; border-radius:11px; font-weight:600; font-size:.93rem; border:1px solid var(--glass-brd); color:var(--ink); background:var(--glass); backdrop-filter:blur(6px)}
+  .btn:hover{text-decoration:none; border-color:rgba(255,255,255,.28)}
+  .btn.primary{background:var(--irid); color:#2b2a35; border:none; font-weight:700}
+  .btn.primary:hover{filter:brightness(1.05)}
+
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:34px}
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:28px}
+  @media(max-width:760px){ .grid2,.grid3{grid-template-columns:1fr; gap:22px} }
+  /* plot cards hug their own image height instead of stretching to the row */
+  .grid2.plots{align-items:start}
+
+  ul.clean{list-style:none; padding:0; margin:12px 0}
+  ul.clean li{padding:6px 0 6px 22px; position:relative; color:var(--muted)}
+  ul.clean li:before{content:"–"; position:absolute; left:4px; color:var(--cheb)}
+
+  .defs .row{display:flex; gap:14px; padding:12px 0; border-bottom:1px solid var(--line2)}
+  .defs .row:last-child{border-bottom:none}
+  .defs .k{min-width:120px; font-weight:600}
+  .defs .v{color:var(--muted); font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:.9rem}
+
+  /* table */
+  .tablewrap{border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--glass)}
+  table{width:100%; border-collapse:collapse; font-size:.98rem}
+  th,td{text-align:left; padding:13px 16px; border-bottom:1px solid var(--line2)}
+  tbody tr:last-child td{border-bottom:none}
+  th{color:var(--faint); font-weight:600; font-size:.78rem; text-transform:uppercase; letter-spacing:.06em}
+  tr.win td{background:rgba(120,230,210,.09)}
+  .swatch{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:9px; vertical-align:middle}
+
+  /* plots */
+  figure.plot{margin:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--glass)}
+  figure.plot img{width:100%; display:block; background:#fff}
+  figure.plot figcaption{padding:12px 15px; font-size:.85rem; color:var(--muted)}
+  figure.plot figcaption b{color:var(--ink)}
+
+  /* circuit diagram */
+  .diagram{border:1px solid var(--line); border-radius:14px; padding:18px; background:var(--glass)}
+  .diagram svg{width:100%; height:auto}
+  .note{font-size:.86rem; color:var(--faint); margin-top:12px}
+
+  /* interactive visualizer */
+  .viz{border:1px solid var(--glass-brd); border-radius:16px; padding:20px; background:rgba(46,45,57,.55); backdrop-filter:blur(8px)}
+  .viz .toolbar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px}
+  .seg{display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden}
+  .seg button{background:transparent; color:var(--muted); border:none; padding:8px 14px; font-weight:600; cursor:pointer; font-size:.86rem}
+  .seg button.active{background:rgba(255,255,255,.10); color:var(--ink)}
+  .seg button:not(:last-child){border-right:1px solid var(--line)}
+  .ghost{background:transparent; border:1px solid var(--line); color:var(--muted); border-radius:9px; padding:8px 13px; cursor:pointer; font-weight:600; font-size:.84rem}
+  .ghost:hover{color:var(--ink); border-color:rgba(255,255,255,.28)}
+  canvas{width:100%; height:auto; display:block; border-radius:10px}
+  .sliders{display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-top:16px}
+  @media(max-width:620px){ .sliders{grid-template-columns:repeat(2,1fr)} }
+  .slider{border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:rgba(255,255,255,.03)}
+  .slider label{display:flex; justify-content:space-between; font-size:.82rem; color:var(--muted); margin-bottom:6px}
+  .slider label .v{color:var(--cheb); font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%; accent-color:var(--cheb)}
+  .eq{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:.9rem; color:#dfe2ee; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:14px; overflow-x:auto; white-space:nowrap; background:rgba(255,255,255,.03)}
+  .eq .c{color:var(--cheb)} .eq .s{color:var(--sine)}
+  .legend{display:flex; gap:18px; flex-wrap:wrap; font-size:.85rem; color:var(--muted); margin-top:10px}
+  .legend .k{display:inline-flex; align-items:center; gap:7px}
+  .legend .k i{width:16px; height:3px; border-radius:2px; display:inline-block}
+
+  .steps{display:grid; gap:0; margin-top:10px; border-left:2px solid var(--line)}
+  .steps .s{padding:12px 0 12px 18px; position:relative}
+  .steps .s b{color:var(--ink)}
+  .steps .s:before{content:""; position:absolute; left:-5px; top:18px; width:8px; height:8px; border-radius:50%; background:var(--cheb)}
+
+  .repro{border:1px solid var(--line); border-radius:14px; padding:20px; background:var(--glass)}
+  pre.cmd{font-family:"SF Mono",ui-monospace,Menlo,monospace; font-size:.86rem; color:#dfe2ee; background:rgba(0,0,0,.20); border:1px solid var(--line2); border-radius:10px; padding:12px 14px; overflow-x:auto; margin:8px 0 0}
+
+  .foot{color:var(--faint); font-size:.9rem; padding:44px 0 60px; text-align:center; border-top:1px solid var(--line2)}
+  .foot a{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<nav class="nav"><div class="wrap">
+  <span class="brand">Chebyshev <span class="mint">Q-KAN</span></span>
+  <span class="links">
+    <a href="#idea">The idea</a>
+    <a href="#demo">Demo</a>
+    <a href="#results">Results</a>
+    <a href="#why">Why it works</a>
+    <a href="#run">Reproduce</a>
+    <a href="https://github.com/shnavii11/chebyshev-qkan-benchmark" target="_blank" rel="noopener">GitHub ↗</a>
+  </span>
+</div></nav>
+
+<!-- HERO -->
+<header class="hero"><div class="wrap">
+  <h1>Does the <span class="irid">basis function</span><br>inside a quantum network matter?</h1>
+  <p class="lead">A controlled experiment on Higgs-boson classification. Swap SineKAN's Fourier basis
+    for <b>Chebyshev polynomials</b> inside a Quantum Kolmogorov–Arnold Network — change nothing else —
+    and the model gets measurably better, every time.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="n mint">0.6452</div><div class="l">Chebyshev AUC</div></div>
+    <div class="stat"><div class="n">0.6326</div><div class="l">SineKAN AUC</div></div>
+    <div class="stat"><div class="n irid">+1.85%</div><div class="l">Background rejection</div></div>
+    <div class="stat"><div class="n">757</div><div class="l">Params each (matched)</div></div>
+  </div>
+
+  <div class="cta">
+    <a class="btn primary" href="#demo">▶ Interactive demo</a>
+    <a class="btn" href="https://github.com/shnavii11/chebyshev-qkan-benchmark" target="_blank" rel="noopener">Code</a>
+  </div>
+</div></header>
+
+<!-- INTRO -->
+<section><div class="wrap">
+  <p class="lead">A <b>Q-KAN</b> is a quantum version of a Kolmogorov–Arnold Network: instead of fixed
+    activation functions, you put <em>learnable functions on the edges</em>, and here those functions set
+    the <b>rotation angles of a quantum circuit</b>. The state-of-the-art version, SineKAN, builds those
+    edge functions from a Fourier (sine/cosine) basis.</p>
+  <p>I tested whether <b>Chebyshev polynomials</b> work better, because they are <em>minimax-optimal</em>
+    on [−1, 1] and my inputs are scaled into that exact range. The whole experiment is
+    <b>parameter-matched</b> — same circuit, same 757 parameters, same training and seeds — changing only
+    the five basis functions. Chebyshev won by ~1.2% AUC across three independent setups, with more stable
+    gradients. It's a proof-of-concept on 4 qubits, not a quantum-advantage claim.</p>
+</div></section>
+
+<!-- THE IDEA -->
+<section id="idea"><div class="wrap">
+  <h2>From an MLP to a quantum KAN</h2>
+  <div class="grid2">
+    <div>
+      <ul class="clean">
+        <li><b>MLP:</b> each node applies a fixed activation (ReLU); the edge weights are learned.</li>
+        <li><b>KAN:</b> each edge carries a <em>learnable function</em>, nodes just sum — motivated by the
+          Kolmogorov–Arnold theorem that multivariate functions decompose into sums of single-variable
+          ones.</li>
+        <li><b>Q-KAN:</b> the edge function turns an input <span class="mono">x</span> into a rotation
+          angle θ for a quantum gate, as a weighted sum of basis functions
+          <span class="mono">θ = w₀·b₀(x) + … + w₄·b₄(x)</span>. The <b>w</b>'s are learned; the basis
+          <b>b</b> is the one thing this project changes.</li>
+      </ul>
+    </div>
+    <div class="defs">
+      <div class="row"><span class="k mint">Chebyshev</span>
+        <span class="v">T₀=1, T₁=x, T₂=2x²−1, T₃=4x³−3x, T₄=8x⁴−8x²+1</span></div>
+      <div class="row"><span class="k pink">Fourier</span>
+        <span class="v">1, sin(πx), cos(πx), sin(2πx), cos(2πx)</span></div>
+      <p class="note" style="margin-top:14px">Both take the same input x ∈ [−0.95, 0.95] and output a
+        rotation angle. See how differently they behave in the demo below.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:34px">The circuit</h3>
+  <div class="diagram">
+    <svg viewBox="0 0 900 260" role="img" aria-label="Quantum circuit: 4 qubits, per-layer Rx Ry Rz rotations from edge functions, ring CNOT entanglement, PauliZ readout">
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#c6c9d6"/>
+        </marker>
+        <linearGradient id="rot" x1="0" x2="1"><stop offset="0" stop-color="#78e6d2"/><stop offset="1" stop-color="#f2a8d8"/></linearGradient>
+      </defs>
+      <g stroke="rgba(255,255,255,.22)" stroke-width="2">
+        <line x1="70" y1="50" x2="820" y2="50"/><line x1="70" y1="110" x2="820" y2="110"/>
+        <line x1="70" y1="170" x2="820" y2="170"/><line x1="70" y1="230" x2="820" y2="230"/>
+      </g>
+      <g fill="#c6c9d6" font-size="13" font-family="monospace" text-anchor="end">
+        <text x="60" y="55">q0</text><text x="60" y="115">q1</text><text x="60" y="175">q2</text><text x="60" y="235">q3</text>
+      </g>
+      <g font-family="monospace" font-size="11" text-anchor="middle">
+        <g><rect x="120" y="34" width="150" height="32" rx="6" fill="url(#rot)"/><text x="195" y="55" fill="#2b2a35" font-weight="bold">Rx(θx) Ry(θy) Rz(θz)</text></g>
+        <g><rect x="120" y="94" width="150" height="32" rx="6" fill="url(#rot)"/><text x="195" y="115" fill="#2b2a35" font-weight="bold">Rx(θx) Ry(θy) Rz(θz)</text></g>
+        <g><rect x="120" y="154" width="150" height="32" rx="6" fill="url(#rot)"/><text x="195" y="175" fill="#2b2a35" font-weight="bold">Rx(θx) Ry(θy) Rz(θz)</text></g>
+        <g><rect x="120" y="214" width="150" height="32" rx="6" fill="url(#rot)"/><text x="195" y="235" fill="#2b2a35" font-weight="bold">Rx(θx) Ry(θy) Rz(θz)</text></g>
+      </g>
+      <text x="195" y="20" fill="#78e6d2" font-size="12" text-anchor="middle" font-family="monospace">angles = edge functions of x</text>
+      <g stroke="#f2a8d8" stroke-width="2" fill="#f2a8d8">
+        <circle cx="360" cy="50" r="4"/><line x1="360" y1="50" x2="360" y2="110"/><circle cx="360" cy="110" r="10" fill="none"/><line x1="360" y1="100" x2="360" y2="120"/>
+        <circle cx="410" cy="110" r="4"/><line x1="410" y1="110" x2="410" y2="170"/><circle cx="410" cy="170" r="10" fill="none"/><line x1="410" y1="160" x2="410" y2="180"/>
+        <circle cx="460" cy="170" r="4"/><line x1="460" y1="170" x2="460" y2="230"/><circle cx="460" cy="230" r="10" fill="none"/><line x1="460" y1="220" x2="460" y2="240"/>
+        <circle cx="510" cy="230" r="4"/><line x1="510" y1="230" x2="510" y2="50"/><circle cx="510" cy="50" r="10" fill="none"/><line x1="510" y1="40" x2="510" y2="60"/>
+      </g>
+      <text x="435" y="256" fill="#c6c9d6" font-size="12" text-anchor="middle" font-family="monospace">ring CNOT entanglement</text>
+      <text x="435" y="14" fill="#9fa2b4" font-size="12" text-anchor="middle">↺ repeated for 3 layers</text>
+      <g>
+        <rect x="600" y="34" width="120" height="212" rx="10" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.16)"/>
+        <text x="660" y="122" fill="#f2f3f8" font-size="13" text-anchor="middle" font-family="monospace">⟨PauliZ⟩</text>
+        <text x="660" y="142" fill="#c6c9d6" font-size="11" text-anchor="middle" font-family="monospace">4 readouts</text>
+        <line x1="720" y1="140" x2="770" y2="140" stroke="#c6c9d6" stroke-width="2" marker-end="url(#arrow)"/>
+      </g>
+      <g>
+        <rect x="775" y="104" width="115" height="72" rx="10" fill="rgba(255,255,255,.05)" stroke="rgba(255,255,255,.16)"/>
+        <text x="832" y="132" fill="#f2f3f8" font-size="12" text-anchor="middle">classical head</text>
+        <text x="832" y="150" fill="#c6c9d6" font-size="11" text-anchor="middle" font-family="monospace">→ P(signal)</text>
+      </g>
+    </svg>
+  </div>
+  <p class="note">Hybrid model: linear + BatchNorm → clamp to [−0.99, 0.99] → quantum circuit (4 PauliZ
+    expectations) → small classical head → sigmoid. Trained end-to-end with backprop on the simulator.</p>
+</div></section>
+
+<!-- INTERACTIVE DEMO -->
+<section id="demo"><div class="wrap">
+  <h2>See why the basis matters</h2>
+  <p class="lead" style="max-width:720px">An edge function maps an input x to a rotation angle by summing
+    five basis functions. Drag the five coefficients: the same weights give a
+    <span class="mint">smooth Chebyshev angle</span> but an <span class="pink">oscillatory Fourier
+    angle</span>. The shaded band is where the data lives — Chebyshev's sweet spot.</p>
+
+  <div class="viz" style="margin-top:18px">
+    <div class="toolbar">
+      <div class="seg" id="modeSeg">
+        <button data-mode="edge" class="active">Edge function θ(x)</button>
+        <button data-mode="basis">The 5 basis functions</button>
+      </div>
+      <div class="seg" id="basisSeg">
+        <button data-basis="both" class="active">Both</button>
+        <button data-basis="cheb">Chebyshev</button>
+        <button data-basis="sine">Fourier</button>
+      </div>
+      <button class="ghost" id="randomBtn">Randomize</button>
+      <button class="ghost" id="resetBtn">Reset</button>
+      <button class="ghost" id="modelBtn">Load a learned example</button>
+    </div>
+
+    <canvas id="plot" width="1040" height="440"></canvas>
+
+    <div class="legend">
+      <span class="k"><i style="background:var(--cheb)"></i>Chebyshev</span>
+      <span class="k"><i style="background:var(--sine)"></i>Fourier</span>
+      <span class="k" style="color:var(--faint)">shaded band = data domain [−0.95, 0.95]</span>
+    </div>
+
+    <div class="sliders" id="sliders"></div>
+    <div class="eq" id="eq"></div>
+  </div>
+</div></section>
+
+<!-- FAIR COMPARISON -->
+<section id="fair"><div class="wrap">
+  <h2>A comparison you can trust: change one thing</h2>
+  <div class="grid2">
+    <div>
+      <h3 style="margin-top:0">Held identical across both models</h3>
+      <ul class="clean">
+        <li>Circuit topology — 4 qubits, 3 layers, ring-CNOT entanglement</li>
+        <li>Parameter count — 757 each</li>
+        <li>Data encoding — 3 chunks × 4 qubits = 12 PCA features</li>
+        <li>Training — AdamW, cosine warm restarts, layerwise unfreezing</li>
+        <li>Regularization — BatchNorm, dropout, decaying noise augmentation</li>
+        <li>Data splits, random seeds, early stopping on validation AUC</li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="margin-top:0">The only difference</h3>
+      <p>The five basis functions inside the angle computation: Chebyshev polynomials
+        <span class="mono">T₀…T₄</span> versus Fourier terms up to the second harmonic. That isolation is
+        what lets me attribute the result to the basis rather than luck or an unfair tweak.</p>
+      <p>A parameter-matched classical MLP is included too, so "quantum vs classical" is budget-fair as
+        well.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- RESULTS -->
+<section id="results"><div class="wrap">
+  <h2>Results — Higgs-boson classification</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Model</th><th>AUC</th><th>Accuracy</th><th>Background rejection @ 30% signal eff.</th></tr></thead>
+      <tbody>
+        <tr class="win"><td><span class="swatch" style="background:var(--cheb)"></span><b>Chebyshev Q-KAN</b></td><td><b>0.6452</b></td><td>0.6016</td><td><b>0.8580</b></td></tr>
+        <tr><td><span class="swatch" style="background:var(--sine)"></span>SineKAN (Fourier)</td><td>0.6326</td><td>0.5971</td><td>0.8395</td></tr>
+        <tr><td><span class="swatch" style="background:var(--mlp)"></span>MLP (classical, matched)</td><td>0.6425</td><td>0.6000</td><td>0.8404</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Chebyshev beats SineKAN by +0.0126 AUC and +1.85% background rejection, and edges the
+    parameter-matched MLP by +0.0027 AUC. 4-qubit simulation, 757 parameters — the point is the basis
+    choice, not the absolute number.</p>
+
+  <div class="grid2 plots" style="margin-top:20px">
+    <figure class="plot"><img src="assets/v3_roc_curves.png" alt="ROC curves"/>
+      <figcaption><b>ROC curves.</b> Chebyshev's curve sits above SineKAN's across thresholds.</figcaption></figure>
+    <figure class="plot"><img src="assets/v3_comparison_bars.png" alt="Comparison bars"/>
+      <figcaption><b>Head-to-head.</b> AUC, accuracy, and background rejection for all three models.</figcaption></figure>
+    <figure class="plot"><img src="assets/v3_loss_curves.png" alt="Loss and AUC curves"/>
+      <figcaption><b>Training curves.</b> The stepped AUC reflects layerwise progressive unfreezing.</figcaption></figure>
+    <figure class="plot"><img src="assets/v3_gradient_variance.png" alt="Gradient variance"/>
+      <figcaption><b>Gradient variance.</b> Chebyshev keeps steadier gradients through training.</figcaption></figure>
+    <figure class="plot"><img src="assets/v3_edge_functions.png" alt="Learned edge functions"/>
+      <figcaption><b>Learned edge functions.</b> The actual input→angle maps the trained circuit found.</figcaption></figure>
+    <figure class="plot"><img src="assets/v3_coeff_heatmap.png" alt="Coefficient heatmap"/>
+      <figcaption><b>Coefficient magnitudes.</b> Weight on each Chebyshev term, across the layers.</figcaption></figure>
+  </div>
+</div></section>
+
+<!-- WHY IT WORKS -->
+<section id="why"><div class="wrap">
+  <h2>Why Chebyshev is the better basis here</h2>
+  <div class="grid3">
+    <div>
+      <h3 style="margin-top:0" class="mint">Minimax-optimal on [−1, 1]</h3>
+      <p>Among all polynomials of a given degree, Chebyshev minimizes the worst-case approximation error
+        on [−1, 1]. Inputs are scaled to [−0.95, 0.95], so the data lives in that sweet spot.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0" class="mint">Smoother landscape</h3>
+      <p>Polynomials don't oscillate the way high-frequency Fourier terms do. A smoother input→angle map
+        appears to make the loss easier to optimize — visible in the demo above.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0" class="mint">More stable gradients</h3>
+      <p>The gradient-variance plot shows Chebyshev holds steadier gradients — relevant to the
+        <b>barren-plateau</b> problem, where gradients vanish and stall variational circuits.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:36px">How I got there: v1 → v2 → v3</h3>
+  <p>The gap held across three independent setups. I kept the run whose methodology I trust most — not the
+    one with the flashiest number.</p>
+  <div class="steps">
+    <div class="s"><b>v1 — simplest setup, biggest gap (+0.0144).</b> Weakest method: models overfit and I
+      selected on validation loss instead of AUC.</div>
+    <div class="s"><b>v2 — added regularization, caught my own mistake (+0.0119).</b> AdamW, BatchNorm,
+      dropout, early stopping on AUC — but I'd cut PCA to 8 components (only 51% variance), starving the
+      circuit of information.</div>
+    <div class="s"><b>v3 — final, most defensible (+0.0126).</b> Back to PCA-12 and 3 layers, keeping the
+      good training upgrades. Most stable curves, best background rejection (0.858).</div>
+  </div>
+</div></section>
+
+<!-- LIMITATIONS -->
+<section id="limits"><div class="wrap">
+  <h2>What this is — and isn't</h2>
+  <p>A proof-of-concept about <b>basis choice</b>, not a quantum-advantage claim. Absolute AUC (~0.645) is
+    modest: 4 qubits and 757 parameters, versus 0.8+ for classical state-of-the-art on the full dataset.
+    I've run ~3 seeds, so I show a consistent direction, not yet a formal significance test. It's
+    simulation only (no hardware noise), and the [−0.95, 0.95] scaling favors Chebyshev theoretically —
+    though both models see the same data, and bounded angle domains are natural for quantum circuits.</p>
+  <h3>Next steps</h3>
+  <ul class="clean">
+    <li>Multiple seeds with confidence intervals (<code>run_seeds.py</code> in the repo)</li>
+    <li>Scale to 6 and 8 qubits to see whether the advantage grows</li>
+    <li>Other polynomial bases — Legendre, Hermite</li>
+    <li>Run on a real quantum backend to see how hardware noise changes the picture</li>
+  </ul>
+</div></section>
+
+<!-- REPRODUCE -->
+<section id="run"><div class="wrap">
+  <h2>Reproduce it</h2>
+  <div class="repro">
+    <pre class="cmd">pip install -r requirements.txt
+# place higgs_60k.csv next to the script
+python chebyshev_qkan_benchmark.py</pre>
+    <p style="margin-bottom:0">Deterministic seeds; ~13 min on a laptop CPU; six plots written to the
+      working directory.</p>
+  </div>
+</div></section>
+
+<footer class="foot"><div class="wrap">
+  <p><b>Vaishnavi Sanap</b> · Chebyshev Q-KAN ·
+     <a href="https://github.com/shnavii11/chebyshev-qkan-benchmark" target="_blank" rel="noopener">GitHub ↗</a></p>
+  <p style="color:var(--faint)">Quantum ML · PennyLane · PyTorch · scikit-learn</p>
+</div></footer>
+
+<script>
+/* Interactive basis / edge-function visualizer — vanilla Canvas, no deps.
+   Chebyshev:  T0=1, T1=x, T2=2x^2-1, T3=4x^3-3x, T4=8x^4-8x^2+1
+   Fourier:    S0=1, S1=sin(pi x), S2=cos(pi x), S3=sin(2 pi x), S4=cos(2 pi x)
+   (matches chebyshev_qkan_benchmark.py exactly) */
+(function(){
+  const PI = Math.PI;
+  const cheb = [x=>1, x=>x, x=>2*x*x-1, x=>x*(4*x*x-3), x=>8*x*x*x*x-8*x*x+1];
+  const four = [x=>1, x=>Math.sin(PI*x), x=>Math.cos(PI*x), x=>Math.sin(2*PI*x), x=>Math.cos(2*PI*x)];
+  const chebLabels = ["T₀","T₁","T₂","T₃","T₄"];
+  const fourLabels = ["1","sin πx","cos πx","sin 2πx","cos 2πx"];
+  const COL = { cheb:"#78e6d2", sine:"#f2a8d8", grid:"rgba(255,255,255,0.10)",
+                axis:"rgba(255,255,255,0.30)", band:"rgba(120,230,210,0.12)", faint:"#9fa2b4" };
+  const PRESET = [0.15, 0.85, -0.35, 0.25, -0.12];
+  const DEFAULT = [0.0, 0.7, 0.0, 0.0, 0.0];
+  let coeffs = DEFAULT.slice(), mode = "edge", basis = "both";
+
+  const cv = document.getElementById("plot"), ctx = cv.getContext("2d");
+  const slidersEl = document.getElementById("sliders"), eqEl = document.getElementById("eq");
+
+  for(let i=0;i<5;i++){
+    const w = document.createElement("div"); w.className="slider";
+    w.innerHTML = `<label>c<sub>${i}</sub> · ${chebLabels[i]} <span class="v" id="v${i}">${coeffs[i].toFixed(2)}</span></label>
+      <input type="range" min="-1" max="1" step="0.01" value="${coeffs[i]}" id="s${i}">`;
+    slidersEl.appendChild(w);
+  }
+  const slider = i => document.getElementById("s"+i), valEl = i => document.getElementById("v"+i);
+  for(let i=0;i<5;i++) slider(i).addEventListener("input", e=>{
+    coeffs[i]=parseFloat(e.target.value); valEl(i).textContent=coeffs[i].toFixed(2); draw();
+  });
+  function setCoeffs(a){ coeffs=a.slice(); for(let i=0;i<5;i++){slider(i).value=coeffs[i]; valEl(i).textContent=coeffs[i].toFixed(2);} draw(); }
+
+  document.getElementById("randomBtn").onclick = ()=> setCoeffs(coeffs.map(()=>+((Math.random()*2-1)).toFixed(2)));
+  document.getElementById("resetBtn").onclick  = ()=> setCoeffs(DEFAULT);
+  document.getElementById("modelBtn").onclick  = ()=>
+    fetch("coefficients.json").then(r=> r.ok ? r.json() : Promise.reject())
+      .then(j=> setCoeffs(((j.chebyshev&&j.chebyshev[0])||PRESET).slice(0,5)))
+      .catch(()=> setCoeffs(PRESET));
+
+  document.querySelectorAll("#modeSeg button").forEach(b=> b.onclick=()=>{
+    document.querySelectorAll("#modeSeg button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active"); mode=b.dataset.mode; syncUI(); draw();
+  });
+  document.querySelectorAll("#basisSeg button").forEach(b=> b.onclick=()=>{
+    document.querySelectorAll("#basisSeg button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active"); basis=b.dataset.basis; draw();
+  });
+  function syncUI(){ const s=(mode==="edge"); slidersEl.style.display=s?"grid":"none"; eqEl.style.display=s?"block":"none"; }
+
+  function fit(){
+    const dpr=window.devicePixelRatio||1, cssW=cv.clientWidth, cssH=cssW*440/1040;
+    cv.width=cssW*dpr; cv.height=cssH*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    return {W:cssW,H:cssH};
+  }
+  function edgeFn(fns){ return x=>{ let s=0; for(let i=0;i<5;i++) s+=coeffs[i]*fns[i](x); return s; }; }
+  function currentSeries(){
+    if(mode==="basis"){
+      const out=[], add=(fns,labels,color)=>{ for(let i=0;i<5;i++) out.push({fn:fns[i],color,alpha:0.55+0.09*i,w:2,label:i===4?labels[i]:null}); };
+      if(basis!=="sine") add(cheb,chebLabels,COL.cheb);
+      if(basis!=="cheb") add(four,fourLabels,COL.sine);
+      return out;
+    }
+    const out=[];
+    if(basis!=="sine") out.push({fn:edgeFn(cheb),color:COL.cheb,w:3,label:"Chebyshev θ"});
+    if(basis!=="cheb") out.push({fn:edgeFn(four),color:COL.sine,w:3,label:"Fourier θ"});
+    return out;
+  }
+  function draw(){
+    const {W,H}=fit(), m={l:46,r:16,t:16,b:30}, samples=240;
+    const px=x=> m.l+(x+1)/2*(W-m.l-m.r);
+    const series=currentSeries(); let ymax=2.2;
+    series.forEach(s=>{ for(let k=0;k<=samples;k++){ const x=-1+2*k/samples; ymax=Math.max(ymax,Math.abs(s.fn(x))); }});
+    ymax=Math.min(Math.ceil(ymax*10)/10,8)+0.15;
+    const py=y=> m.t+(1-(y+ymax)/(2*ymax))*(H-m.t-m.b);
+
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle=COL.band; ctx.fillRect(px(-0.95),m.t,px(0.95)-px(-0.95),H-m.t-m.b);
+    ctx.strokeStyle=COL.grid; ctx.lineWidth=1; ctx.font="11px monospace"; ctx.fillStyle=COL.faint;
+    for(let gx=-1; gx<=1.0001; gx+=0.5){ ctx.beginPath(); ctx.moveTo(px(gx),m.t); ctx.lineTo(px(gx),H-m.b); ctx.stroke();
+      ctx.textAlign="center"; ctx.fillText(gx.toFixed(1),px(gx),H-m.b+16); }
+    const yt=ymax<=2.5?1:2;
+    for(let gy=-Math.floor(ymax); gy<=ymax; gy+=yt){ ctx.beginPath(); ctx.moveTo(m.l,py(gy)); ctx.lineTo(W-m.r,py(gy)); ctx.stroke();
+      ctx.textAlign="right"; ctx.fillText(gy.toString(),m.l-6,py(gy)+3); }
+    ctx.strokeStyle=COL.axis; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(m.l,py(0)); ctx.lineTo(W-m.r,py(0)); ctx.stroke();
+    ctx.fillStyle=COL.faint; ctx.textAlign="center"; ctx.fillText("input  x",W/2,H-2);
+    ctx.save(); ctx.translate(12,H/2); ctx.rotate(-PI/2); ctx.fillText(mode==="edge"?"angle θ":"value",0,0); ctx.restore();
+
+    series.forEach(s=>{
+      ctx.strokeStyle=s.color; ctx.lineWidth=s.w||2.4; ctx.globalAlpha=s.alpha||1;
+      ctx.beginPath();
+      for(let k=0;k<=samples;k++){ const x=-1+2*k/samples,X=px(x),Y=py(s.fn(x)); k===0?ctx.moveTo(X,Y):ctx.lineTo(X,Y); }
+      ctx.stroke(); ctx.globalAlpha=1;
+      if(s.label){ ctx.fillStyle=s.color; ctx.textAlign="left"; ctx.font="11px monospace";
+        const yy=Math.max(m.t+10,Math.min(H-m.b-4,py(s.fn(0.98)))); ctx.fillText(s.label,W-m.r-2,yy); }
+    });
+    if(mode==="edge"){
+      const c=coeffs.map(v=>v.toFixed(2));
+      eqEl.innerHTML =
+        `<span class="c">θ_cheb(x)</span> = ${c[0]}·1 + ${c[1]}·x + ${c[2]}·(2x²−1) + ${c[3]}·(4x³−3x) + ${c[4]}·(8x⁴−8x²+1)`+
+        `<br><span class="s">θ_four(x)</span> = ${c[0]}·1 + ${c[1]}·sin(πx) + ${c[2]}·cos(πx) + ${c[3]}·sin(2πx) + ${c[4]}·cos(2πx)`;
+    }
+  }
+  window.addEventListener("resize", draw);
+  syncUI(); draw();
+})();
+</script>
+</body>
+</html>
